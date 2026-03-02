@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Totally Accurate AI™</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.16.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface"></script>
+
+<style>
+body{
+  margin:0;
+  background: radial-gradient(circle at center, #0f0f0f 0%, #000 80%);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+  overflow:hidden;
+  font-family:Arial, sans-serif;
+  color:white;
+}
+
+#container{
+  position:relative;
+}
+
+video, canvas{
+  position:absolute;
+  top:0;
+  left:0;
+  border-radius:20px;
+}
+
+button{
+  position:absolute;
+  padding:20px 60px;
+  font-size:22px;
+  border:none;
+  border-radius:50px;
+  cursor:pointer;
+  backdrop-filter: blur(15px);
+  background:rgba(0,255,150,0.15);
+  color:#00ff99;
+  border:1px solid rgba(0,255,150,0.4);
+  box-shadow:0 0 20px rgba(0,255,150,0.4);
+  transition:0.3s;
+}
+
+button:hover{
+  background:rgba(0,255,150,0.35);
+  box-shadow:0 0 30px rgba(0,255,150,0.9);
+}
+
+.title{
+  position:fixed;
+  top:30px;
+  font-size:24px;
+  opacity:0.8;
+}
+</style>
+</head>
+
+<body>
+
+<div class="title">ระบบตรวจจับเกย์</div>
+
+<div id="container">
+  <video id="video" autoplay playsinline></video>
+  <canvas id="overlay"></canvas>
+  <button id="startBtn">SCAN HUMAN</button>
+</div>
+
+<script>
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("overlay");
+const ctx = canvas.getContext("2d");
+const startBtn = document.getElementById("startBtn");
+
+let model;
+let faceStates = [];
+
+startBtn.onclick = async () => {
+
+  startBtn.style.display = "none";
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video:{ facingMode:"user" }
+  });
+
+  video.srcObject = stream;
+
+  video.onloadedmetadata = async () => {
+
+    await video.play();
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    video.width = video.videoWidth;
+    video.height = video.videoHeight;
+
+    document.getElementById("container").style.width = video.videoWidth+"px";
+    document.getElementById("container").style.height = video.videoHeight+"px";
+
+    model = await blazeface.load();
+
+    detect();
+  };
+};
+
+function generateFakeResult(){
+  const jokes = [
+    "เกย์ 99.9%",
+    "เกย์ 98.7%",
+    "เกย์ 87.2%",
+    "เกย์ 93.4%",
+    "เกย์ 50%"
+  ];
+  return jokes[Math.floor(Math.random()*jokes.length)];
+}
+
+async function detect(){
+
+  const predictions = await model.estimateFaces(video, false);
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  predictions.forEach((pred,i)=>{
+
+    const [x1,y1] = pred.topLeft;
+    const [x2,y2] = pred.bottomRight;
+
+    const w = x2-x1;
+    const h = y2-y1;
+
+    // state machine ต่อหน้า
+    if(!faceStates[i]){
+      faceStates[i] = {
+        status:"scanning",
+        label:"กำลังวิเคราะห์...",
+        created: Date.now()
+      };
+    }
+
+    const state = faceStates[i];
+
+    // หลัง 1 วิ ค่อยโชว์ผล
+    if(state.status==="scanning" && Date.now()-state.created > 1000){
+      state.status="done";
+      state.label=generateFakeResult();
+    }
+
+    // กล่องเรืองแสง
+    ctx.strokeStyle="#00ff99";
+    ctx.lineWidth=3;
+    ctx.shadowColor="#00ff99";
+    ctx.shadowBlur=15;
+    ctx.strokeRect(x1,y1,w,h);
+    ctx.shadowBlur=0;
+
+    // badge
+    ctx.fillStyle="rgba(0,255,150,0.85)";
+    ctx.fillRect(x1,y1-30,w,25);
+
+    ctx.fillStyle="black";
+    ctx.font="bold 14px Arial";
+    ctx.fillText(state.label, x1+5, y1-12);
+  });
+
+  faceStates = faceStates.slice(0,predictions.length);
+
+  requestAnimationFrame(detect);
+}
+
+</script>
+
+</body>
+</html>
